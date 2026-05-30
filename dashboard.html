@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Entry Ops Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --navy:    #0D2B45;
+    --blue:    #2E75B6;
+    --blue-lt: #EBF3FB;
+    --teal:    #1D9E75;
+    --teal-lt: #E2EFDA;
+    --amber:   #BA7517;
+    --amber-lt:#FFF2CC;
+    --red:     #C0392B;
+    --red-lt:  #FCE4D6;
+    --gray:    #5F5E5A;
+    --gray-lt: #F5F5F3;
+    --border:  #D9E1F2;
+    --text:    #1a1a1a;
+    --text-m:  #555;
+    --text-s:  #888;
+    --white:   #ffffff;
+    --radius:  8px;
+    --radius-lg: 12px;
+  }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #F0F4F8;
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── Top bar ── */
+  .topbar {
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
+  .topbar h1 { font-size: 15px; font-weight: 600; letter-spacing: .3px; }
+  .topbar-meta { font-size: 12px; color: #9DBFD8; }
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(29,158,117,.2); border: 1px solid rgba(29,158,117,.4);
+    color: #6EDBB8; border-radius: 20px;
+    font-size: 11px; font-weight: 600; padding: 4px 12px;
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #6EDBB8;
+    animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .refresh-btn {
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+    color: #fff; padding: 5px 14px; border-radius: 6px;
+    font-size: 12px; cursor: pointer; margin-left: 10px; transition: background .2s;
+  }
+  .refresh-btn:hover { background: rgba(255,255,255,.2); }
+
+  /* ── Main layout ── */
+  .main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 40px; }
+
+  /* ── Loading ── */
+  .loader {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 60vh; gap: 16px;
+  }
+  .loader-spinner {
+    width: 40px; height: 40px; border: 3px solid var(--border);
+    border-top-color: var(--blue); border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader p { color: var(--text-m); font-size: 14px; }
+
+  /* ── KPI row ── */
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 14px; margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: var(--white); border-radius: var(--radius-lg);
+    border: 1px solid var(--border); padding: 18px 20px;
+    transition: box-shadow .2s;
+  }
+  .kpi-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  .kpi-label {
+    font-size: 11px; font-weight: 600; letter-spacing: .6px;
+    text-transform: uppercase; color: var(--text-s); margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .kpi-icon { font-size: 14px; }
+  .kpi-val { font-size: 30px; font-weight: 700; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 12px; color: var(--text-s); margin-top: 6px; }
+  .up { color: var(--teal); font-weight: 600; }
+  .dn { color: var(--red);  font-weight: 600; }
+
+  /* ── Section label ── */
+  .section-label {
+    font-size: 11px; font-weight: 700; letter-spacing: .7px;
+    text-transform: uppercase; color: var(--text-s);
+    margin: 0 0 12px; padding-left: 2px;
+  }
+
+  /* ── Charts row ── */
+  .charts-row {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 14px; margin-bottom: 20px;
+  }
+  .card {
+    background: var(--white); border-radius: var(--radius-lg);
+    border: 1px solid var(--border); padding: 20px 22px;
+  }
+  .card-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 2px; }
+  .card-sub   { font-size: 11px; color: var(--text-s); margin-bottom: 14px; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-m); }
+  .leg-sq { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* ── Agent table ── */
+  .table-card { background: var(--white); border-radius: var(--radius-lg);
+    border: 1px solid var(--border); padding: 20px 22px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    font-size: 11px; font-weight: 700; letter-spacing: .4px;
+    text-transform: uppercase; color: var(--text-s);
+    padding: 0 10px 10px 0; border-bottom: 1.5px solid var(--border);
+    text-align: left;
+  }
+  tbody td { padding: 11px 10px 11px 0; border-bottom: 1px solid #F0F0EE;
+    color: var(--text); }
+  tbody tr:last-child td { border-bottom: none; }
+  .agent-name { font-weight: 600; }
+  .acc-bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .acc-bar-bg { flex: 1; height: 5px; border-radius: 3px; background: #E8EDF2; }
+  .acc-bar    { height: 5px; border-radius: 3px; }
+  .pill {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 3px 10px; border-radius: 20px; letter-spacing: .3px;
+  }
+  .pill-g { background: var(--teal-lt); color: #0A6E50; }
+  .pill-a { background: var(--amber-lt); color: #7A4D00; }
+  .pill-r { background: var(--red-lt); color: #8B1A1A; }
+
+  /* ── Bottom row ── */
+  .bottom-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .queue-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .q-item { background: var(--gray-lt); border-radius: var(--radius); padding: 14px 16px; }
+  .q-label { font-size: 11px; color: var(--text-s); margin-bottom: 4px; }
+  .q-val   { font-size: 22px; font-weight: 700; }
+  .q-dl    { font-size: 10px; color: var(--text-s); margin-top: 3px; }
+  .c-blue  { color: var(--blue); }
+  .c-amber { color: var(--amber); }
+  .c-red   { color: var(--red); }
+  .c-teal  { color: var(--teal); }
+
+  /* ── Error toast ── */
+  .error-msg {
+    background: var(--red-lt); border: 1px solid #f5c6c6;
+    color: var(--red); padding: 16px 20px; border-radius: var(--radius);
+    margin-bottom: 20px; font-size: 13px; display: none;
+  }
+
+  @media (max-width: 860px) {
+    .kpi-row, .charts-row, .bottom-row { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .kpi-row, .charts-row, .bottom-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<div class="topbar">
+  <div>
+    <h1>📊 Data Entry Operations Dashboard</h1>
+    <div class="topbar-meta" id="lastRefresh">Loading…</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <div class="live-badge"><div class="live-dot"></div>Live</div>
+    <button class="refresh-btn" onclick="loadData()">↻ Refresh</button>
+  </div>
+</div>
+
+<!-- ── Main ── -->
+<div class="main">
+
+  <div class="error-msg" id="errMsg"></div>
+
+  <!-- Loading state -->
+  <div class="loader" id="loader">
+    <div class="loader-spinner"></div>
+    <p>Fetching data from Google Sheets…</p>
+  </div>
+
+  <!-- Dashboard content (hidden until data loads) -->
+  <div id="content" style="display:none">
+
+    <!-- KPI cards -->
+    <div class="section-label">Key Performance Indicators</div>
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label"><span class="kpi-icon">📄</span> Records Processed</div>
+        <div class="kpi-val" id="k-records">—</div>
+        <div class="kpi-sub">Current week total</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span class="kpi-icon">🎯</span> Accuracy Rate</div>
+        <div class="kpi-val" id="k-accuracy">—</div>
+        <div class="kpi-sub">Across all agents</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span class="kpi-icon">⏱</span> Avg. Handle Time</div>
+        <div class="kpi-val" id="k-aht">—</div>
+        <div class="kpi-sub">Minutes per record</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label"><span class="kpi-icon">⏳</span> Pending QC Review</div>
+        <div class="kpi-val" id="k-pending">—</div>
+        <div class="kpi-sub">Records awaiting review</div>
+      </div>
+    </div>
+
+    <!-- Charts row -->
+    <div class="section-label">Daily Trends</div>
+    <div class="charts-row">
+      <div class="card">
+        <div class="card-title">Daily Volume & Accuracy</div>
+        <div class="card-sub">Records processed per day with accuracy overlay</div>
+        <div class="legend">
+          <div class="leg-item"><div class="leg-sq" style="background:#85B7EB"></div>Volume</div>
+          <div class="leg-item"><div class="leg-sq" style="background:#1D9E75"></div>Accuracy %</div>
+        </div>
+        <div class="chart-wrap" style="height:200px">
+          <canvas id="chartVolume" role="img" aria-label="Daily volume and accuracy bar chart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">SLA Compliance by Day</div>
+        <div class="card-sub">% of records completed within SLA window</div>
+        <div class="legend">
+          <div class="leg-item"><div class="leg-sq" style="background:#97C459"></div>Within SLA</div>
+          <div class="leg-item"><div class="leg-sq" style="background:#F09595"></div>Breached</div>
+        </div>
+        <div class="chart-wrap" style="height:200px">
+          <canvas id="chartSla" role="img" aria-label="SLA compliance stacked bar chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Agent table -->
+    <div class="section-label">Agent Performance</div>
+    <div class="table-card">
+      <div class="card-title">Individual Agent Breakdown</div>
+      <div class="card-sub" style="margin-bottom:16px">Sorted by accuracy — current week</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Agent</th>
+            <th>Records</th>
+            <th>Accuracy</th>
+            <th>Avg AHT</th>
+            <th>Errors</th>
+            <th>SLA %</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="agentTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Bottom row -->
+    <div class="section-label">Error Analysis & Queue</div>
+    <div class="bottom-row">
+      <div class="card">
+        <div class="card-title">Error Type Breakdown</div>
+        <div class="card-sub">Top error categories this week</div>
+        <div class="chart-wrap" style="height:180px">
+          <canvas id="chartErrors" role="img" aria-label="Horizontal bar chart of error types"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Queue Status</div>
+        <div class="card-sub">Record pipeline snapshot</div>
+        <div class="queue-grid" id="queueGrid"></div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<script>
+// ── Chart instances (for destroy on re-render) ──────────────
+let charts = {};
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+// ── Load all data from backend ───────────────────────────────
+function loadData() {
+  document.getElementById("loader").style.display  = "flex";
+  document.getElementById("content").style.display = "none";
+  document.getElementById("errMsg").style.display  = "none";
+
+  google.script.run
+    .withSuccessHandler(renderDashboard)
+    .withFailureHandler(showError)
+    .getDashboardData();
+}
+
+// ── Render everything ────────────────────────────────────────
+function renderDashboard(d) {
+  // KPIs
+  document.getElementById("k-records").textContent  = Number(d.kpis.totalRecords).toLocaleString();
+  document.getElementById("k-accuracy").textContent = d.kpis.accuracy + "%";
+  document.getElementById("k-aht").textContent      = d.kpis.avgAht + " min";
+  document.getElementById("k-pending").textContent  = Number(d.kpis.pending).toLocaleString();
+  document.getElementById("lastRefresh").textContent = "Last refreshed: " + d.lastRefresh + " (Cairo)";
+
+  // Charts
+  renderVolumeChart(d.dailyVolume);
+  renderSlaChart(d.slaByDay);
+  renderErrorChart(d.errorBreakdown);
+
+  // Table
+  renderAgentTable(d.agentTable);
+
+  // Queue
+  renderQueue(d.queueStatus);
+
+  // Show content
+  document.getElementById("loader").style.display  = "none";
+  document.getElementById("content").style.display = "block";
+}
+
+// ── Volume + Accuracy dual-axis chart ────────────────────────
+function renderVolumeChart(data) {
+  destroyChart("volume");
+  const ctx = document.getElementById("chartVolume").getContext("2d");
+  charts.volume = new Chart(ctx, {
+    data: {
+      labels: data.labels,
+      datasets: [
+        {
+          type: "bar",
+          label: "Volume",
+          data: data.volumes,
+          backgroundColor: "#85B7EB",
+          borderRadius: 4,
+          yAxisID: "yVol"
+        },
+        {
+          type: "line",
+          label: "Accuracy %",
+          data: data.accuracy,
+          borderColor: "#1D9E75",
+          backgroundColor: "transparent",
+          pointBackgroundColor: "#1D9E75",
+          tension: 0.35,
+          yAxisID: "yAcc",
+          pointRadius: 4,
+          borderWidth: 2.5
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        yVol: {
+          position: "left",
+          grid: { color: "rgba(0,0,0,.05)" },
+          ticks: { font: { size: 10 }, color: "#888" }
+        },
+        yAcc: {
+          position: "right",
+          min: 90, max: 100,
+          grid: { display: false },
+          ticks: { font: { size: 10 }, color: "#888", callback: v => v + "%" }
+        },
+        x: {
+          grid: { display: false },
+          ticks: { font: { size: 11 }, color: "#888" }
+        }
+      }
+    }
+  });
+}
+
+// ── SLA stacked bar ──────────────────────────────────────────
+function renderSlaChart(data) {
+  destroyChart("sla");
+  const ctx = document.getElementById("chartSla").getContext("2d");
+  charts.sla = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: data.labels,
+      datasets: [
+        { label: "Within SLA", data: data.within,  backgroundColor: "#97C459", borderRadius: 3, borderSkipped: false },
+        { label: "Breached",   data: data.breached, backgroundColor: "#F09595", borderRadius: 3, borderSkipped: false }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 }, color: "#888" } },
+        y: { stacked: true, max: 100, grid: { color: "rgba(0,0,0,.05)" },
+             ticks: { font: { size: 10 }, color: "#888", callback: v => v + "%" } }
+      }
+    }
+  });
+}
+
+// ── Error type horizontal bar ────────────────────────────────
+function renderErrorChart(data) {
+  destroyChart("errors");
+  const ctx = document.getElementById("chartErrors").getContext("2d");
+  charts.errors = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: data.labels,
+      datasets: [{
+        data: data.pcts,
+        backgroundColor: ["#85B7EB","#9FE1CB","#FAC775","#F4C0D1","#B4B2A9"],
+        borderRadius: 3,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: "rgba(0,0,0,.05)" },
+             ticks: { font: { size: 10 }, color: "#888", callback: v => v + "%" } },
+        y: { grid: { display: false }, ticks: { font: { size: 11 }, color: "#555" } }
+      }
+    }
+  });
+}
+
+// ── Agent table ──────────────────────────────────────────────
+// Sheets sometimes returns percentage-formatted cells as decimals (0.974 not 97.4).
+// normPct catches both formats so the display is always correct.
+function normPct(val) {
+  var n = parseFloat(val);
+  if (isNaN(n)) return 0;
+  return n < 2 ? parseFloat((n * 100).toFixed(1)) : parseFloat(n.toFixed(1));
+}
+
+function renderAgentTable(agents) {
+  const tbody = document.getElementById("agentTableBody");
+  tbody.innerHTML = "";
+
+  // normalize pct fields before sorting so colours + bars are also correct
+  const normalized = agents.map(a => Object.assign({}, a, {
+    accuracy: normPct(a.accuracy),
+    sla:      normPct(a.sla)
+  }));
+
+  const sorted = normalized.sort((a, b) => b.accuracy - a.accuracy);
+
+  sorted.forEach(a => {
+    const barColor  = a.accuracy >= 97 ? "#1D9E75" : a.accuracy >= 95 ? "#BA7517" : "#E24B4A";
+    const barW      = Math.min(Math.round(a.accuracy), 100);
+    const pillClass = a.status === "On Track" ? "pill-g" : a.status === "Watch" ? "pill-a" : "pill-r";
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="agent-name">${a.name}</td>
+      <td>${Number(a.records).toLocaleString()}</td>
+      <td>
+        <div class="acc-bar-wrap">
+          <div class="acc-bar-bg"><div class="acc-bar" style="width:${barW}%;background:${barColor}"></div></div>
+          ${a.accuracy}%
+        </div>
+      </td>
+      <td>${a.aht} min</td>
+      <td>${a.errors}</td>
+      <td>${a.sla}%</td>
+      <td><span class="pill ${pillClass}">${a.status}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Queue cards ──────────────────────────────────────────────
+function renderQueue(queue) {
+  const colorMap = {
+    "Incoming":    "c-blue",
+    "In Progress": "c-amber",
+    "QC Review":   "c-red",
+    "Completed":   "c-teal"
+  };
+  const grid = document.getElementById("queueGrid");
+  grid.innerHTML = queue.map(q => `
+    <div class="q-item">
+      <div class="q-label">${q.stage}</div>
+      <div class="q-val ${colorMap[q.stage] || ''}">${Number(q.count).toLocaleString()}</div>
+      <div class="q-dl">SLA: ${q.deadline}</div>
+    </div>
+  `).join("");
+}
+
+// ── Error handler ────────────────────────────────────────────
+function showError(err) {
+  document.getElementById("loader").style.display = "none";
+  const el = document.getElementById("errMsg");
+  el.textContent = "⚠ Could not load data: " + (err.message || err);
+  el.style.display = "block";
+  document.getElementById("content").style.display = "block";
+}
+
+// ── Bootstrap ────────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
